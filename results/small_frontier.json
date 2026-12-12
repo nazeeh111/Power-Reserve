@@ -1,0 +1,50 @@
+{
+  "mode": "frontier",
+  "evidence": "discrete model",
+  "corners": [
+    {
+      "maximum": [
+        0,
+        100
+      ],
+      "actions": [
+        [
+          1
+        ],
+        [
+          0
+        ],
+        [
+          1
+        ]
+      ],
+      "power": [
+        140,
+        40,
+        140
+      ]
+    },
+    {
+      "maximum": [
+        100,
+        0
+      ],
+      "actions": [
+        [
+          0
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "power": [
+        40,
+        140,
+        140
+      ]
+    }
+  ]
+}

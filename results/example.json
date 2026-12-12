@@ -1,0 +1,378 @@
+{
+  "evidence": "simulated, one hour per slot",
+  "runs": {
+    "reference": {
+      "evidence": "discrete model",
+      "log": [],
+      "mode": "batch",
+      "initial_menu": [
+        {
+          "actions": [
+            [
+              1
+            ],
+            [
+              1
+            ],
+            [
+              0
+            ]
+          ],
+          "power": [
+            140,
+            140,
+            40
+          ]
+        }
+      ],
+      "actions": [
+        [
+          1
+        ],
+        [
+          1
+        ],
+        [
+          0
+        ]
+      ],
+      "power": [
+        140,
+        140,
+        40
+      ]
+    },
+    "A": {
+      "evidence": "discrete model",
+      "log": [
+        {
+          "id": "A",
+          "status": "accepted",
+          "actions": [
+            [
+              0
+            ],
+            [
+              1
+            ],
+            [
+              1
+            ]
+          ],
+          "power": [
+            40,
+            140,
+            140
+          ]
+        }
+      ],
+      "mode": "batch",
+      "initial_menu": [
+        {
+          "actions": [
+            [
+              1
+            ],
+            [
+              1
+            ],
+            [
+              0
+            ]
+          ],
+          "power": [
+            140,
+            140,
+            40
+          ]
+        },
+        {
+          "actions": [
+            [
+              0
+            ],
+            [
+              1
+            ],
+            [
+              1
+            ]
+          ],
+          "power": [
+            40,
+            140,
+            140
+          ]
+        }
+      ],
+      "actions": [
+        [
+          0
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "power": [
+        40,
+        140,
+        140
+      ]
+    },
+    "B": {
+      "evidence": "discrete model",
+      "log": [
+        {
+          "id": "B",
+          "status": "accepted",
+          "actions": [
+            [
+              1
+            ],
+            [
+              0
+            ],
+            [
+              1
+            ]
+          ],
+          "power": [
+            140,
+            40,
+            140
+          ]
+        }
+      ],
+      "mode": "batch",
+      "initial_menu": [
+        {
+          "actions": [
+            [
+              1
+            ],
+            [
+              1
+            ],
+            [
+              0
+            ]
+          ],
+          "power": [
+            140,
+            140,
+            40
+          ]
+        },
+        {
+          "actions": [
+            [
+              1
+            ],
+            [
+              0
+            ],
+            [
+              1
+            ]
+          ],
+          "power": [
+            140,
+            40,
+            140
+          ]
+        }
+      ],
+      "actions": [
+        [
+          1
+        ],
+        [
+          0
+        ],
+        [
+          1
+        ]
+      ],
+      "power": [
+        140,
+        40,
+        140
+      ]
+    },
+    "AB": {
+      "evidence": "discrete model",
+      "log": [
+        {
+          "id": "A",
+          "status": "accepted",
+          "actions": [
+            [
+              0
+            ],
+            [
+              1
+            ],
+            [
+              1
+            ]
+          ],
+          "power": [
+            40,
+            140,
+            140
+          ]
+        },
+        {
+          "id": "B",
+          "status": "proved",
+          "locked_slots": 0,
+          "core": [
+            "A",
+            "B"
+          ],
+          "ceiling": [
+            40,
+            40,
+            140
+          ],
+          "cause": "earlier cap",
+          "advance_core": [
+            "A",
+            "B"
+          ]
+        }
+      ],
+      "mode": "batch",
+      "initial_menu": [
+        {
+          "actions": [
+            [
+              1
+            ],
+            [
+              1
+            ],
+            [
+              0
+            ]
+          ],
+          "power": [
+            140,
+            140,
+            40
+          ]
+        },
+        {
+          "actions": [
+            [
+              0
+            ],
+            [
+              1
+            ],
+            [
+              1
+            ]
+          ],
+          "power": [
+            40,
+            140,
+            140
+          ]
+        }
+      ],
+      "actions": [
+        [
+          0
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "power": [
+        40,
+        140,
+        140
+      ]
+    }
+  },
+  "facets": [
+    [
+      0,
+      3,
+      2
+    ]
+  ],
+  "obstruction": {
+    "mode": "obstruction",
+    "evidence": "discrete model",
+    "interval": [
+      0,
+      3
+    ],
+    "need": 2,
+    "available": 1
+  },
+  "minimal": [
+    {
+      "actions": [
+        [
+          1
+        ],
+        [
+          1
+        ],
+        [
+          0
+        ]
+      ],
+      "power": [
+        140,
+        140,
+        40
+      ]
+    },
+    {
+      "actions": [
+        [
+          0
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "power": [
+        40,
+        140,
+        140
+      ]
+    },
+    {
+      "actions": [
+        [
+          1
+        ],
+        [
+          0
+        ],
+        [
+          1
+        ]
+      ],
+      "power": [
+        140,
+        40,
+        140
+      ]
+    }
+  ]
+}

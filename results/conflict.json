@@ -1,0 +1,99 @@
+{
+  "evidence": "discrete model",
+  "log": [
+    {
+      "id": "A",
+      "status": "accepted",
+      "actions": [
+        [
+          0
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "power": [
+        40,
+        140,
+        140
+      ]
+    },
+    {
+      "id": "B",
+      "status": "proved",
+      "locked_slots": 0,
+      "core": [
+        "A",
+        "B"
+      ],
+      "ceiling": [
+        40,
+        40,
+        140
+      ],
+      "cause": "earlier cap",
+      "advance_core": [
+        "A",
+        "B"
+      ]
+    }
+  ],
+  "mode": "batch",
+  "initial_menu": [
+    {
+      "actions": [
+        [
+          1
+        ],
+        [
+          1
+        ],
+        [
+          0
+        ]
+      ],
+      "power": [
+        140,
+        140,
+        40
+      ]
+    },
+    {
+      "actions": [
+        [
+          0
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "power": [
+        40,
+        140,
+        140
+      ]
+    }
+  ],
+  "actions": [
+    [
+      0
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "power": [
+    40,
+    140,
+    140
+  ]
+}

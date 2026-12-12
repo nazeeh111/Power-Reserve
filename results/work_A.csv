@@ -1,0 +1,7 @@
+source,boundary,meter,pair,run,start_s,duration_s,job,command,units,degraded
+simulated,GPU,virtual,A,control,0,3600,train,1,1,0
+simulated,GPU,virtual,A,control,3600,3600,train,1,1,0
+simulated,GPU,virtual,A,control,7200,3600,train,0,0,0
+simulated,GPU,virtual,A,response,0,3600,train,0,0,0
+simulated,GPU,virtual,A,response,3600,3600,train,1,1,0
+simulated,GPU,virtual,A,response,7200,3600,train,1,1,0

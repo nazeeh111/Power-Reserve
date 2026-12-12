@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+mkdir -p work/replay/data
+cp data/conflict.json data/cutoff.json data/mixed.json work/replay/data/
+cd work/replay
+python3 ../../demo.py
+for id in A B
+do
+  python3 -I ../../checker.py "results/single_$id.json" "results/schedule_$id.json" --expect batch --decisions accepted
+  python3 ../../meter.py "results/single_$id.json" "results/meter_$id.csv" 3600 \
+    --ledger "results/work_$id.csv" --certificate "results/schedule_$id.json" > /dev/null
+done
+python3 -I ../../checker.py data/conflict.json results/conflict.json --expect batch --decisions accepted proved
+python3 -I ../../checker.py data/conflict.json results/rolling.json --expect rolling --decisions accepted proved
+python3 -I ../../checker.py data/conflict.json results/obstruction.json --expect obstruction
+python3 -I ../../checker.py data/conflict.json results/small_frontier.json --expect frontier
+python3 -I ../../checker.py data/mixed.json results/mixed_frontier.json --expect frontier
+python3 ../../meter.py data/conflict.json results/meter_AB.csv 3600 \
+  --ledger results/work_AB.csv --certificate results/rolling.json > /dev/null
+python3 -I ../../checker.py data/cutoff.json results/cutoff_bounded.json --expect rolling --decisions accepted unknown
+python3 -I ../../checker.py data/cutoff.json results/cutoff_exact.json --expect rolling --decisions accepted accepted
+for file in results/schedule_*.json results/single_*.json results/obstruction.json \
+            results/conflict.json results/example.json results/rolling.json results/cutoff_*.json \
+            results/meter_*.csv results/work_*.csv results/meter_scores.json results/*_frontier.json
+do
+  cmp "$file" "../../$file"
+done
+echo 'Checked virtual paired readings and work for A, B and the rolling refusal.'

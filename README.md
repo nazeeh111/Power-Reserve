@@ -1,2 +1,89 @@
-# Power-Reserve
-Check whether a compute cluster can honor repeated power cuts. Offline schedules, verifiable conflicts and a reproducible simulation.
+# Power Reserve
+
+Can a compute cluster take a second power cut and still finish every promised job? Power Reserve returns a slot-by-slot schedule, a checkable conflict, or an explicit refusal when its search budget runs out.
+
+**Offline research software.** All public results are simulated. Physical validation is pending. There is no live scheduler, hardware actuation or market connection.
+
+![A and B can each move one unit into the last hour. Both cuts together leave one slot for two required units.](docs/reserve.svg)
+
+[Operator pilot](PILOT.md) · [Mathematical analysis](ANALYSIS.md) · [Workload and results](data/README.md) · [Meter protocol](docs/meter.md)
+
+## Replay the conflict
+
+Use Python 3.11 or later and a POSIX shell. The controller and checker use the Python standard library.
+
+```sh
+git clone https://github.com/nazeeh111/Power-Reserve.git
+cd Power-Reserve
+./replay.sh
+```
+
+A job needs two hours by the end of hour three. A requests 100 W less in the first hour. B requests 100 W less in the second. Each cut forces a pause. Both would leave only one working hour. The replay generates fresh schedules under `work/replay/`, checks them in separate Python processes and compares the outputs with the published fixtures.
+
+| Trial | Simulated draw by hour | Work completed | Energy |
+|---|---|---:|---:|
+| Reference | 140, 140, 40 W | 2 of 2 | 320 Wh |
+| [A only](results/schedule_A.json) | 40, 140, 140 W | 2 of 2 | 320 Wh |
+| [B only](results/schedule_B.json) | 140, 40, 140 W | 2 of 2 | 320 Wh |
+| [A then B](results/rolling.json) | 40, 140, 140 W | 2 of 2, B refused | 320 Wh |
+
+Each singleton shifts 100 Wh to the last hour. The [interval obstruction](results/obstruction.json) proves both cuts cannot be served. The [virtual meter and work scores](results/meter_scores.json) distinguish meeting accepted obligations from serving every request.
+
+### Check the published certificates independently
+
+```sh
+python3 -I checker.py results/single_A.json results/schedule_A.json --expect batch --decisions accepted
+python3 -I checker.py results/single_B.json results/schedule_B.json --expect batch --decisions accepted
+python3 -I checker.py data/conflict.json results/obstruction.json --expect obstruction
+python3 -I checker.py data/conflict.json results/rolling.json --expect rolling --decisions accepted proved
+```
+
+The [checker](checker.py) needs only the original problem and certificate. It recomputes power, worker counts, setup, deadlines and degraded work. For impossibility it explores reachable states independently and checks each deletion from the conflict. A failed check exits nonzero. Pin the intended scope with `--expect`. Use `--decisions` when checking a specific outcome.
+
+## Explore a two-window offer
+
+In the [mixed workload](data/mixed.json), four [maximal feasible pairs](results/mixed_frontier.json) and their witnesses describe all 68,121 integer pairs from 0 to 260 W on each axis. A lasts two hours. B follows for one hour.
+
+| A, W | Maximum compatible B, W |
+|---:|---:|
+| 0–53 | 145 |
+| 54–173 | 122 |
+| 174–195 | 80 |
+| 196–215 | 0 |
+| 216–260 | A alone fails |
+
+```sh
+python3 offer.py data/mixed.json 173 117
+python3 offer.py data/mixed.json 174 117
+```
+
+The first command returns a schedule. The second proves a joint conflict. A one-watt increase in A reduces available B by 42 W. Zero removes a request. The offer assumes both windows are known in advance. Once work has started, lock the past and use rolling admission.
+
+## Admit your own sequence
+
+Start with [the three-slot JSON input](data/conflict.json). Slots are equal-length intervals, numbered from zero, with an exclusive end. Each worker runs at most one job and each job uses at most one worker per slot. Power is the slot mean in integer watts. `idle` is charged once and `limit` covers the whole modeled pool.
+
+- A job specifies a unique name, release `r`, deadline `d`, integer `work`, restart watts, degraded-unit `budget` and one or more modes `[units, watts, degraded_flag]`. Charge full power for the final partial batch. Each unit in a degraded mode uses one budget unit.
+- Each action row is in job order. Positive commands select a one-based mode. Zero pauses. An interrupted unfinished job with positive restart cost needs a `-1` warm-up slot before resuming. Pausing after warm-up loses that warmth. Initial starts are free.
+- Freeze `reference_actions` and `baseline` before admission. The checker replays the reference. Events impose a ceiling of baseline minus requested watts. Overlapping requests use the tighter absolute ceiling, with no additive credit for the same cut.
+
+```sh
+python3 reserve.py data/conflict.json
+python3 reserve.py data/conflict.json --rolling
+python3 reserve.py data/cutoff.json --rolling --budget 13
+python3 reserve.py data/cutoff.json --rolling
+```
+
+Batch mode considers requests in priority order before execution. Rolling mode reveals requests chronologically at their start. `accepted` supplies a complete witness. `proved` gives a deletion-minimal conflict at the locked prefix and a separate advance diagnosis. A conflict need not have the fewest possible members. `unknown` preserves the previous schedule without a claim of impossibility. In the last two commands the second request moves from [unknown](results/cutoff_bounded.json) to [accepted](results/cutoff_exact.json) on identical history.
+
+The general `initial_menu` contains nondominated schedules encountered from time zero. It covers any componentwise looser ceiling. A miss requires further search. [frontier.py](frontier.py) gives complete coverage for two preannounced windows. Heterogeneous search and independent proofs can be exponential. The optional node budget applies to proposal search only. For interchangeable parallel work, [the interval theorem and recovery profile](ANALYSIS.md) give a polynomial alternative.
+
+## Reproduce the pilot
+
+```sh
+./reproduce.sh
+```
+
+This runs the first-response check, replay, tests, paired simulation, exact sensitivity and [independent audit](audit.py). Larger action ledgers are regenerated under `work/replay/results/`. The script compares their digests, the [paired table](results/paired.csv) and summaries with the published records. The [operator report](PILOT.md) explains refusals, uncertainty, rebound, quality and requalification after an upgrade.
+
+To report a discrepancy, [open an issue](https://github.com/nazeeh111/Power-Reserve/issues) with the smallest synthetic input, command and Python version that reproduce it. Keep private traces and identifiers out of public issues. No separate software license is granted here.

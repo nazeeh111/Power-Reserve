@@ -1,0 +1,189 @@
+{
+  "A": {
+    "model_difference_slots": {
+      "control": [],
+      "response": []
+    },
+    "over_limit_slots": {
+      "control": [],
+      "response": []
+    },
+    "cap_misses": [],
+    "source": "simulated",
+    "boundary": "GPU",
+    "meter": "virtual",
+    "pair": "A",
+    "accepted": [
+      "A"
+    ],
+    "rejected": [],
+    "minimum_slot_relief_W": {
+      "A": 100.0
+    },
+    "credit_W": {
+      "A": 100.0
+    },
+    "delta_W": [
+      100.0,
+      0.0,
+      -100.0
+    ],
+    "control_Wh": 320.0,
+    "response_Wh": 320.0,
+    "rebound_W": 100.0,
+    "rebound_Wh": 100.0,
+    "short": [],
+    "work_checked": true,
+    "control_work": {
+      "useful_units": 2,
+      "degraded_units": 0,
+      "restarts": 0,
+      "unfinished": 0,
+      "deadline_misses": [],
+      "quality_misses": [],
+      "command_mismatches": [],
+      "inconsistent_work": [],
+      "missed_jobs": 0
+    },
+    "response_work": {
+      "useful_units": 2,
+      "degraded_units": 0,
+      "restarts": 0,
+      "unfinished": 0,
+      "deadline_misses": [],
+      "quality_misses": [],
+      "command_mismatches": [],
+      "inconsistent_work": [],
+      "missed_jobs": 0
+    },
+    "recovery_s": 7200,
+    "obligations_met": true,
+    "all_requests_served": true
+  },
+  "B": {
+    "model_difference_slots": {
+      "control": [],
+      "response": []
+    },
+    "over_limit_slots": {
+      "control": [],
+      "response": []
+    },
+    "cap_misses": [],
+    "source": "simulated",
+    "boundary": "GPU",
+    "meter": "virtual",
+    "pair": "B",
+    "accepted": [
+      "B"
+    ],
+    "rejected": [],
+    "minimum_slot_relief_W": {
+      "B": 100.0
+    },
+    "credit_W": {
+      "B": 100.0
+    },
+    "delta_W": [
+      0.0,
+      100.0,
+      -100.0
+    ],
+    "control_Wh": 320.0,
+    "response_Wh": 320.0,
+    "rebound_W": 100.0,
+    "rebound_Wh": 100.0,
+    "short": [],
+    "work_checked": true,
+    "control_work": {
+      "useful_units": 2,
+      "degraded_units": 0,
+      "restarts": 0,
+      "unfinished": 0,
+      "deadline_misses": [],
+      "quality_misses": [],
+      "command_mismatches": [],
+      "inconsistent_work": [],
+      "missed_jobs": 0
+    },
+    "response_work": {
+      "useful_units": 2,
+      "degraded_units": 0,
+      "restarts": 0,
+      "unfinished": 0,
+      "deadline_misses": [],
+      "quality_misses": [],
+      "command_mismatches": [],
+      "inconsistent_work": [],
+      "missed_jobs": 0
+    },
+    "recovery_s": 3600,
+    "obligations_met": true,
+    "all_requests_served": true
+  },
+  "AB": {
+    "model_difference_slots": {
+      "control": [],
+      "response": []
+    },
+    "over_limit_slots": {
+      "control": [],
+      "response": []
+    },
+    "cap_misses": [],
+    "source": "simulated",
+    "boundary": "GPU",
+    "meter": "virtual",
+    "pair": "AB",
+    "accepted": [
+      "A"
+    ],
+    "rejected": [
+      "B"
+    ],
+    "minimum_slot_relief_W": {
+      "A": 100.0,
+      "B": 0.0
+    },
+    "credit_W": {
+      "A": 100.0,
+      "B": 0
+    },
+    "delta_W": [
+      100.0,
+      0.0,
+      -100.0
+    ],
+    "control_Wh": 320.0,
+    "response_Wh": 320.0,
+    "rebound_W": 100.0,
+    "rebound_Wh": 100.0,
+    "short": [],
+    "work_checked": true,
+    "control_work": {
+      "useful_units": 2,
+      "degraded_units": 0,
+      "restarts": 0,
+      "unfinished": 0,
+      "deadline_misses": [],
+      "quality_misses": [],
+      "command_mismatches": [],
+      "inconsistent_work": [],
+      "missed_jobs": 0
+    },
+    "response_work": {
+      "useful_units": 2,
+      "degraded_units": 0,
+      "restarts": 0,
+      "unfinished": 0,
+      "deadline_misses": [],
+      "quality_misses": [],
+      "command_mismatches": [],
+      "inconsistent_work": [],
+      "missed_jobs": 0
+    },
+    "recovery_s": 3600,
+    "obligations_met": true,
+    "all_requests_served": false
+  }
+}

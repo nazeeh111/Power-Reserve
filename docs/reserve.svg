@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 360" role="img" aria-labelledby="title desc">
+  <title id="title">One spare hour, two possible promises</title>
+  <desc id="desc">Simulated schedule grid. Work must run for two of three hours. A moves the first hour into the third and B moves the second hour into the third. Requesting both leaves only the third hour.</desc>
+  <defs>
+    <pattern id="pause" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#283642"/>
+      <path d="M0 0V8" stroke="#455866" stroke-width="2"/>
+    </pattern>
+    <g id="run">
+      <rect width="134" height="44" rx="4" fill="#8ae6c2"/>
+      <path d="M15 14l12 8-12 8Z" fill="#0d473c"/>
+      <text x="80" y="29" text-anchor="middle" font-size="20" font-weight="650" fill="#102c29">140 W</text>
+    </g>
+    <g id="hold">
+      <rect width="134" height="44" rx="4" fill="url(#pause)" stroke="#58717f"/>
+      <path d="M16 15v14m8-14v14" stroke="#d7e2ec" stroke-width="4"/>
+      <text x="80" y="29" text-anchor="middle" font-size="20" fill="#f6fbff">40 W</text>
+    </g>
+  </defs>
+  <rect width="920" height="360" rx="10" fill="#101f2b"/>
+  <g font-family="system-ui, sans-serif" fill="#ebf4f7">
+    <text x="30" y="43" font-size="26" font-weight="650">One spare hour, two possible promises</text>
+    <text x="889" y="41" text-anchor="end" font-size="15" letter-spacing="2" fill="#aac4d6">SIMULATION</text>
+    <path d="M30 62H890" stroke="#3f5564"/>
+    <g font-size="16" fill="#afc7d7" text-anchor="middle">
+      <text x="253" y="92">Hour 1</text><text x="399" y="92">Hour 2</text><text x="545" y="92">Hour 3</text>
+    </g>
+    <text x="650" y="92" font-size="16" fill="#afc7d7">Work at deadline</text>
+    <g font-size="19">
+      <text x="30" y="134">Reference</text><text x="30" y="190">A only</text>
+      <text x="30" y="246">B only</text><text x="30" y="310" fill="#ffd18b">A + B</text>
+      <text x="650" y="134">2 of 2 units</text><text x="650" y="190">2 of 2 units</text>
+      <text x="650" y="246">2 of 2 units</text><text x="650" y="310" fill="#ffd18b" font-weight="650">At most 1 of 2</text>
+    </g>
+    <use href="#run" x="186" y="105"/><use href="#run" x="332" y="105"/><use href="#hold" x="478" y="105"/>
+    <use href="#hold" x="186" y="161"/><use href="#run" x="332" y="161"/><use href="#run" x="478" y="161"/>
+    <use href="#run" x="186" y="217"/><use href="#hold" x="332" y="217"/><use href="#run" x="478" y="217"/>
+    <path d="M30 271H890" stroke="#3f5564"/>
+    <use href="#hold" x="186" y="281"/><use href="#hold" x="332" y="281"/><use href="#run" x="478" y="281"/>
+    <path d="M478 333H612" stroke="#ffd18b" stroke-width="3"/>
+  </g>
+</svg>

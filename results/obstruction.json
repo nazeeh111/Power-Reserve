@@ -1,0 +1,10 @@
+{
+  "mode": "obstruction",
+  "evidence": "discrete model",
+  "interval": [
+    0,
+    3
+  ],
+  "need": 2,
+  "available": 1
+}
