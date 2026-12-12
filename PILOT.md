@@ -91,8 +91,19 @@ Protecting the possible arrival cost 6/90 and 3/45 realized feasible pairs. Remo
 - Exact online accepts if a completion exists when the request arrives. Its first feasible tie-break can affect later decisions. Exact advance searches all subsets for maximum event count, favoring A on ties. Neither optimizes energy. All runs assume zero decision and actuation delay. The small cases support exhaustive search. They establish no cluster-scale latency bound.
 - The experiment distinguishes eligible load from deliverable reduction over a duration, as in [Li's dependable relief study](https://arxiv.org/abs/2609.05406). No restricted fleet data or derived scores are inputs to these public results. [LLM-PowerTrace](https://arxiv.org/abs/2610.38315) motivates time-resolved GPU capture. [ML.ENERGY](https://ml.energy/data/) describes gated inference measurements. Neither supplies measurements of this controller.
 
+## Fresh holdout after the search change
+
+A [separate simulation](results/replication.json) used seed 625083 with 64 new workloads, 34 arrivals and no exclusions. The same design produced 1,280 schedules. An independent replay checked them and 1,066 online refusals. There were no accepted shortfalls, missed jobs or unfinished work. The counts stay separate from the primary pilot.
+
+| Both served out of 64 | Static | Queue | Original | Reserve | Exact online | Exact advance |
+|---|---:|---:|---:|---:|---:|---:|
+| Random | 9 | 18 | 27 | 27 | 34 | 38 |
+| Stress | 2 | 7 | 12 | 12 | 12 | 15 |
+
+In this holdout the revised search gained one accepted event per stratum over the original search, with no gain in completed pairs. Cutoffs fell from 18 to 12 and 14 to 7. The battery screen marked 54 and 38 pairs feasible against exact counts of 38 and 15. These are further observations on the same synthetic generator. Use [the holdout command](data/README.md) to reproduce them.
+
 ## Requalification
 
-The earlier search and revised search both used a 13-state proposal budget. They delivered the same number of pairs and accepted events. The revised bound reduced unknowns from 39 to 32 and 26 to 17 and reduced visited proposal states from 2,532 to 2,380 and 2,126 to 1,976. Keep it for better refusal diagnosis in this model. Those counts exclude preprocessing, proof minimization and checking. No wall-time improvement is claimed.
+In the primary pilot the earlier search and revised search both used a 13-state proposal budget. They delivered the same number of pairs and accepted events. The revised bound reduced unknowns from 39 to 32 and 26 to 17 and reduced visited proposal states from 2,532 to 2,380 and 2,126 to 1,976. Keep it for better refusal diagnosis in this model. Those counts exclude preprocessing, proof minimization and checking. No wall-time improvement is claimed.
 
 Invalidate existing offers after scheduler, driver, firmware, workload or hardware changes. Compare the first reference and admission before replacing any record. Run the frozen workload and a fresh hidden set. Repeat the [meter protocol](docs/meter.md), then compare safe service, resolved refusals, missed obligations, rebound, quality and end-to-end decision latency at matched budgets. Remove an abstraction from admission if it adds no useful decisions or exceeds the response budget. Keep it only as a benchmark if useful. No hardware upgrade or field trial was performed.

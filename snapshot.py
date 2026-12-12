@@ -53,6 +53,7 @@ def export(folder):
             a, b = block["case"]["requests"]
             r = trials[*key, "reserve"]
             row = {
+                "evidence": r["evidence"],
                 "block": key[0],
                 "timing": key[1],
                 "burst": int(block["burst"]),

@@ -8,6 +8,7 @@ python3 ../../demo.py
 for id in A B
 do
   python3 -I ../../checker.py "results/single_$id.json" "results/schedule_$id.json" --expect batch --decisions accepted
+  python3 -B ../../playback.py "results/single_$id.json" "results/schedule_$id.json" > "results/playback_$id.json"
   python3 ../../meter.py "results/single_$id.json" "results/meter_$id.csv" 3600 \
     --ledger "results/work_$id.csv" --certificate "results/schedule_$id.json" > /dev/null
 done

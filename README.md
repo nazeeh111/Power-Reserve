@@ -40,6 +40,15 @@ python3 -I checker.py data/conflict.json results/rolling.json --expect rolling -
 
 The [checker](checker.py) needs only the original problem and certificate. It recomputes power, worker counts, setup, deadlines and degraded work. For impossibility it explores reachable states independently and checks each deletion from the conflict. A failed check exits nonzero. Pin the intended scope with `--expect`. Use `--decisions` when checking a specific outcome.
 
+### Run a schedule on simulated workers
+
+```sh
+python3 playback.py results/single_A.json results/schedule_A.json
+python3 playback.py data/cutoff.json results/cutoff_exact.json
+```
+
+[Playback](playback.py) verifies the certificate, assigns numbered workers and emits a timed sequence of operations. An empty operation list means the pool idles. Consecutive work on a job keeps its worker. Restart slots charge power with zero progress. Use `--seconds` to set slot duration for a model calibrated at that duration. Playback never sends commands to a device.
+
 ## Explore a two-window offer
 
 In the [mixed workload](data/mixed.json), four [maximal feasible pairs](results/mixed_frontier.json) and their witnesses describe all 68,121 integer pairs from 0 to 260 W on each axis. A lasts two hours. B follows for one hour.
@@ -84,6 +93,6 @@ The general `initial_menu` contains nondominated schedules encountered from time
 ./reproduce.sh
 ```
 
-This runs the first-response check, replay, tests, paired simulation, exact sensitivity and [independent audit](audit.py). Larger action ledgers are regenerated under `work/replay/results/`. The script compares their digests, the [paired table](results/paired.csv) and summaries with the published records. The [operator report](PILOT.md) explains refusals, uncertainty, rebound, quality and requalification after an upgrade.
+This runs the first-response check, replay, tests, paired simulation, exact sensitivity and [independent audit](audit.py). Larger action ledgers are regenerated under `work/replay/results/`. The script compares their digests, the [paired table](results/paired.csv) and summaries with the published records. Run `./holdout.sh` for a second sample of 64 workloads. The [operator report](PILOT.md) explains refusals, uncertainty, rebound, quality and requalification after an upgrade.
 
 To report a discrepancy, [open an issue](https://github.com/nazeeh111/Power-Reserve/issues) with the smallest synthetic input, command and Python version that reproduce it. Keep private traces and identifiers out of public issues. No separate software license is granted here.

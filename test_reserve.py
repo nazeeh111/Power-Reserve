@@ -10,6 +10,7 @@ import audit
 import checker
 import meter
 import pilot
+import playback
 import reserve
 
 
@@ -296,6 +297,92 @@ class Tests(unittest.TestCase):
                         )
                     )
                     self.assertEqual(reserve.recovery_profile(jobs, maximum), expected)
+
+    def test_playback(self):
+        for label in "AB":
+            c = json.loads(Path(f"results/single_{label}.json").read_text())
+            cert = json.loads(Path(f"results/schedule_{label}.json").read_text())
+            run = playback.playback(c, cert, 900)
+            self.assertEqual(run["energy_Wh"], 80)
+            self.assertEqual(run["useful_units"], 2)
+            self.assertEqual(
+                run["timeline"][0 if label == "A" else 1]["operations"], []
+            )
+            self.assertEqual(run["timeline"][-1]["end_s"], 2700)
+        mixed = json.loads(Path("data/mixed.json").read_text())
+        run = playback.playback(mixed, reserve.decide(mixed, budget=0))
+        last = {}
+        restarts = 0
+        for slot in run["timeline"]:
+            ops = slot["operations"]
+            self.assertEqual(len({op["worker"] for op in ops}), len(ops))
+            for op in ops:
+                if op["job"] in last:
+                    self.assertEqual(op["worker"], last[op["job"]])
+                if op["kind"] == "restart":
+                    self.assertEqual(op["units"], 0)
+                    restarts += 1
+            last = {op["job"]: op["worker"] for op in ops}
+        self.assertGreater(restarts, 0)
+        with self.assertRaises(ValueError):
+            playback.playback(self.c, reserve.decide(self.c), 0)
+
+    def test_failure_class(self):
+        bad = [(0, 1, 2)]
+        self.assertIsNone(reserve.recovery_profile(bad, (1, 1, 1, 1)))
+        self.assertFalse(
+            any(
+                isinstance(reserve.edf(bad, word), list)
+                for word in itertools.product(range(2), repeat=4)
+            )
+        )
+        for result in analyze.quotients():
+            self.assertEqual(
+                result["bits"] + 1, result["distinct_predictions"].bit_length()
+            )
+
+    def test_repeated_request_recovery(self):
+        jobs = [(1, 3, 1), (0, 4, 1), (2, 5, 1), (3, 6, 1)]
+        baseline = reserve.edf(jobs, [1] * 6)
+        self.assertEqual([sum(s) for s in baseline], [1, 1, 1, 1, 0, 0])
+        for cut, expected in [(0, 2), (1, 3)]:
+            eligible = []
+            for t in (2, 3):
+                self.assertEqual(sum(baseline[t]), 1)
+                service = [int(i not in (cut, t)) for i in range(6)]
+                if isinstance(reserve.edf(jobs, service), list):
+                    eligible.append(t)
+            self.assertEqual(min(eligible), expected)
+
+    def test_reachable_warmth_and_quality(self):
+        c = dict(
+            self.c,
+            slots=4,
+            limit=160,
+            jobs=[pilot.job("train", 2, 4, [[1, 80, 0]], restart=120)],
+            reference_actions=[[1], [0], [-1], [1]],
+            baseline=[120, 40, 160, 120],
+            requests=[pilot.event("second", 2, 1, 40)],
+        )
+        checker.validate(c)
+        self.assertFalse(checker.reachable(c, c["requests"], [[1], [0]]))
+        self.assertTrue(checker.reachable(c, c["requests"], [[0], [1]]))
+        q = dict(
+            self.c,
+            slots=2,
+            workers=2,
+            limit=190,
+            baseline=[190, 140],
+            jobs=[
+                pilot.job("serve", 2, 2, [[1, 50, 1], [1, 100, 0]], budget=1),
+                pilot.job("helper", 1, 1, [[1, 50, 0], [1, 100, 0]]),
+            ],
+            reference_actions=[[2, 1], [2, 0]],
+            requests=[pilot.event("second", 1, 1, 50)],
+        )
+        checker.validate(q)
+        self.assertTrue(checker.reachable(q, q["requests"], [[2, 1]]))
+        self.assertFalse(checker.reachable(q, q["requests"], [[1, 2]]))
 
     def test_hot_and_quality_information(self):
         self.c["jobs"][0].update(restart=10, modes=[[1, 100, 0], [1, 50, 1]], budget=1)

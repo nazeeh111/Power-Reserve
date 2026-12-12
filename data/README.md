@@ -19,4 +19,12 @@ The full run regenerates the following larger ledgers in `work/replay/results/`.
 | `excluded.jsonl` | Workloads that failed before an event could be offered |
 | `sensitivity.json` | Every exact relaxation and battery screen |
 
-To generate additional hidden cases without touching the recorded pilot, run `python3 pilot.py --out work/fresh --seed 625083 --count 64`. This creates a new simulation and summary. A new seed changes the workload sample. No result from that command is part of the primary comparison.
+### Independent holdout
+
+The second seed was run after the primary comparison. From the repository root, reproduce the separate [holdout receipt](../results/replication.json) with
+
+```sh
+./holdout.sh
+```
+
+This writes the full secondary ledgers under `work/holdout/` and runs the same independent checks. For another sample use `python3 pilot.py --out work/fresh --seed 721513 --count 64`. A new seed changes the workload sample. Keep those results separate from the two published runs.
