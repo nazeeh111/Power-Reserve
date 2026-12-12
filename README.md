@@ -38,7 +38,7 @@ python3 -I checker.py data/conflict.json results/obstruction.json --expect obstr
 python3 -I checker.py data/conflict.json results/rolling.json --expect rolling --decisions accepted proved
 ```
 
-The [checker](checker.py) needs only the original problem and certificate. It recomputes power, worker counts, setup, deadlines and degraded work. For impossibility it explores reachable states independently and checks each deletion from the conflict. A failed check exits nonzero. Pin the intended scope with `--expect`. Use `--decisions` when checking a specific outcome.
+The [checker](checker.py) needs only the original problem and certificate. It recomputes power, worker counts, setup, deadlines and degraded work. For impossibility it explores reachable states independently and checks each deletion from the conflict. Certificates must identify their evidence as `discrete model`. Meter provenance is checked separately. A failed check exits nonzero. Pin the intended scope with `--expect`. Use `--decisions` when checking a specific outcome.
 
 ### Run a schedule on simulated workers
 
@@ -114,6 +114,6 @@ The general `initial_menu` contains nondominated schedules encountered from time
 ./reproduce.sh
 ```
 
-This runs the first-response check, replay, tests, paired simulation, exact sensitivity and [independent audit](audit.py). Larger action ledgers are regenerated under `work/replay/results/`. The script compares their digests, the [paired table](results/paired.csv) and summaries with the published records. Run `./holdout.sh` for a second sample of 64 workloads. The [operator report](PILOT.md) explains refusals, uncertainty, rebound, quality and requalification after an upgrade.
+This runs the first-response check, replay, tests, paired simulation, exact sensitivity and [independent audit](audit.py). Larger action ledgers are regenerated under `work/replay/results/`. The script compares their digests, the [paired table](results/paired.csv) and summaries with the published records. Run `./holdout.sh` for a second sample of 64 workloads. The [enumeration tests](test_offers.py) cover all 68,121 pairs in the table and compare 10,240 additional pair decisions with independent job placements. The [operator report](PILOT.md) explains refusals, uncertainty, rebound, quality and requalification after an upgrade.
 
 To report a discrepancy, [open an issue](https://github.com/nazeeh111/Power-Reserve/issues) with the smallest synthetic input, command and Python version that reproduce it. Keep private traces and identifiers out of public issues. No separate software license is granted here.

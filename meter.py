@@ -74,12 +74,11 @@ def score(rows, case, accepted, seconds, *, expected_response=None):
     delta = [x - y for x, y in zip(ref, act)]
     events = case["requests"]
     require(
-        events
-        and len(set(accepted)) == len(accepted)
+        len(set(accepted)) == len(accepted)
         and not set(accepted) - {e["id"] for e in events},
         "bad events",
     )
-    stop = max(e["end"] for e in events)
+    stop = max((e["end"] for e in events), default=case["slots"])
     minima = {e["id"]: min(delta[e["start"] : e["end"]]) for e in events}
     rebound = [max(0, -w) for w in delta[stop:]]
     violations = {
@@ -118,8 +117,8 @@ def score(rows, case, accepted, seconds, *, expected_response=None):
         "delta_W": list(map(float, delta)),
         "control_Wh": float(sum(ref) * seconds / 3600),
         "response_Wh": float(sum(act) * seconds / 3600),
-        "rebound_W": float(max(rebound, default=0)),
-        "rebound_Wh": float(sum(rebound) * seconds / 3600),
+        "rebound_W": float(max(rebound, default=0)) if events else None,
+        "rebound_Wh": float(sum(rebound) * seconds / 3600) if events else None,
         "short": [
             e["id"]
             for e in events
@@ -207,22 +206,27 @@ def reconcile(rows, ledger, case, certificate, seconds):
             "missed_jobs": len(deadlines | quality | bad | inconsistent),
         }
     require(not observations, "unknown or out-of-horizon work rows")
-    stop = max(e["end"] for e in case["requests"])
-    lag = next(
-        (
-            n
-            for n in range(case["slots"] - stop + 1)
-            if all(
-                x >= y
-                for t in range(stop + n - 1, case["slots"])
-                for x, y in zip(progress["response"][t], progress["control"][t])
-            )
-        ),
-        None,
-    )
+    # No event means no recovery clock. A job still behind at the fixed
+    # stop has no observed recovery either, and fails the work check above.
+    recovery = None
+    if case["requests"]:
+        stop = max(e["end"] for e in case["requests"])
+        last_debt = next(
+            (
+                t
+                for t in reversed(range(stop - 1, case["slots"]))
+                if any(
+                    x < y
+                    for x, y in zip(progress["response"][t], progress["control"][t])
+                )
+            ),
+            stop - 2,
+        )
+        if last_debt < case["slots"] - 1:
+            recovery = (last_debt + 2 - stop) * seconds
     result.update(
         work_checked=True,
-        recovery_s=None if lag is None else lag * seconds,
+        recovery_s=recovery,
         obligations_met=not (
             result["short"]
             or result["cap_misses"]
@@ -234,7 +238,11 @@ def reconcile(rows, ledger, case, certificate, seconds):
         )
         and all(result[run + "_work"]["missed_jobs"] == 0 for run in commands),
     )
-    result["all_requests_served"] = result["obligations_met"] and not result["rejected"]
+    result["all_requests_served"] = (
+        result["obligations_met"] and not result["rejected"]
+        if case["requests"]
+        else None
+    )
     return result
 
 

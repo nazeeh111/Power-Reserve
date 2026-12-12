@@ -4,7 +4,7 @@ import argparse
 import json
 from functools import lru_cache
 from heapq import heappop, heappush
-from itertools import product
+from itertools import combinations, product
 
 
 def initial(c):
@@ -19,7 +19,7 @@ def caps(c, events):
     return ceiling
 
 
-def moves(c, t, state, limit, kind="queue"):
+def _choices(c, t, state):
     """Commands 0=pause, -1=warm up, i>0=mode index (one-based)."""
     choices = []
     for j, (left, allowance, hot) in zip(c["jobs"], state):
@@ -40,12 +40,33 @@ def moves(c, t, state, limit, kind="queue"):
                             )
                         )
         choices.append(opts)
+    return choices
+
+
+def _worker_rows(choices, workers):
+    """Choose at most one active job per worker before expanding modes."""
+    ready = [i for i, options in enumerate(choices) if len(options) > 1]
+    if len(ready) <= workers:
+        yield from product(*choices)
+        return
+    paused = [options[0] for options in choices]
+    for count in range(workers + 1):
+        for active in combinations(ready, count):
+            for selected in product(*(choices[i][1:] for i in active)):
+                row = paused.copy()
+                for i, option in zip(active, selected):
+                    row[i] = option
+                yield row
+
+
+def moves(c, t, state, limit, kind="queue"):
+    choices = _choices(c, t, state)
     result = []
     order = sorted(range(len(state)), key=lambda i: (c["jobs"][i]["d"], i))
-    for row in product(*choices):
+    for row in _worker_rows(choices, c["workers"]):
         action, draw, dest, done = zip(*row)
         w = c["idle"] + sum(draw)
-        if w > limit or sum(x != 0 for x in action) > c["workers"]:
+        if w > limit:
             continue
         if kind == "static" and max(draw) * c["workers"] > limit - c["idle"]:
             continue
@@ -126,14 +147,30 @@ def pack(plan):
 
 
 def interpret(c, actions):
-    history, s = [], initial(c)
+    """Recover planner state from known commands without exploring alternatives."""
+    history, state = [], initial(c)
     for t, command in enumerate(actions):
-        a, w, s = next(
-            (a, w, dest)
-            for _, a, w, dest in moves(c, t, s, c["limit"])
-            if tuple(command) == a
-        )
-        history.append((a, w, s))
+        a = tuple(command)
+        if (
+            t >= c["slots"]
+            or len(a) != len(state)
+            or sum(x != 0 for x in a) > c["workers"]
+        ):
+            raise ValueError("invalid reference row")
+        draw = c["idle"]
+        dest = []
+        for value, options in zip(a, _choices(c, t, state), strict=True):
+            if type(value) is not int:
+                raise ValueError("invalid command")
+            selected = next((p for p in options if p[0] == value), None)
+            if selected is None:
+                raise ValueError("illegal reference action")
+            draw += selected[1]
+            dest.append(selected[2])
+        if draw > c["limit"]:
+            raise ValueError("reference exceeds limit")
+        state = tuple(dest)
+        history.append((a, draw, state))
     return tuple(history)
 
 

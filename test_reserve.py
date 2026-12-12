@@ -225,6 +225,42 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             CheckedOffer(self.c, cert)
 
+    def test_meter_control_only(self):
+        from offer import CheckedOffer
+
+        def same_run(path):
+            control = [r for r in meter.csv_rows(path) if r["run"] == "control"]
+            return control + [dict(r, run="response") for r in control]
+
+        answer = CheckedOffer(self.c).inspect(0, 0)
+        power = same_run("results/meter_A.csv")
+        ledger = same_run("results/work_A.csv")
+        result = meter.reconcile(power, ledger, self.c, answer, 3600)
+        self.assertTrue(result["obligations_met"])
+        self.assertEqual(result["delta_W"], [0, 0, 0])
+        self.assertEqual(result["control_Wh"], result["response_Wh"])
+        for k in ("accepted", "rejected", "credit_W", "minimum_slot_relief_W"):
+            self.assertFalse(result[k])
+        for k in ("all_requests_served", "rebound_W", "rebound_Wh", "recovery_s"):
+            self.assertIsNone(result[k])
+        with self.assertRaises(ValueError):
+            meter.reconcile(power[:-1], ledger, self.c, answer, 3600)
+        power[-1]["mean_W"] = 141
+        bad = meter.reconcile(power, ledger, self.c, answer, 3600)
+        self.assertFalse(bad["obligations_met"])
+        # One 15-minute excursion changes the slot mean to 65.25 W.
+        self.assertEqual(bad["over_limit_slots"]["response"], [])
+        self.assertEqual(bad["model_difference_slots"]["response"], [2])
+        for row in power[-4:]:
+            row["mean_W"] = 141
+        bad = meter.reconcile(power, ledger, self.c, answer, 3600)
+        self.assertEqual(bad["over_limit_slots"]["response"], [2])
+        power = same_run("results/meter_A.csv")
+        ledger[-2]["units"] = 0
+        bad = meter.reconcile(power, ledger, self.c, answer, 3600)
+        self.assertFalse(bad["obligations_met"])
+        self.assertEqual(bad["response_work"]["unfinished"], 1)
+
     def test_offer_coverage_and_core(self):
         from offer import CheckedOffer
 
@@ -243,6 +279,27 @@ class Tests(unittest.TestCase):
             checker.verify_offer(self.c, dict(rejected, core=["B"]))
         with self.assertRaisesRegex(ValueError, "no schedule"):
             playback.playback(self.c, rejected)
+
+    def test_discrete_evidence(self):
+        from offer import CheckedOffer
+
+        for name, verify in (
+            ("rolling", checker.verify),
+            ("conflict", checker.verify),
+            ("small_frontier", checker.verify_frontier),
+            ("obstruction", checker.verify_obstruction),
+        ):
+            cert = json.loads(Path(f"results/{name}.json").read_text())
+            verify(self.c, cert)
+            for evidence in ("measured", None):
+                with self.assertRaisesRegex(ValueError, "evidence"):
+                    verify(self.c, dict(cert, evidence=evidence))
+        case = CheckedOffer(self.c).inspect(1, 0)
+        with self.assertRaisesRegex(ValueError, "evidence"):
+            checker.verify_offer(self.c, dict(case, evidence="measured"))
+        for bad in ((True, False), (1.0, 0), (1, 0.0), ("1", 0)):
+            with self.assertRaisesRegex(ValueError, "unexpected pair"):
+                checker.verify_offer(self.c, case, bad)
 
     def test_offer_tampering(self):
         from offer import CheckedOffer
@@ -415,6 +472,43 @@ class Tests(unittest.TestCase):
                 )
                 es = [dict(e, watts=w) for e, w in zip(self.c["requests"], [x, y]) if w]
                 self.assertEqual(admitted, checker.reachable(self.c, es))
+
+    def test_worker_limited_queue(self):
+        n = 32
+        jobs = [pilot.job(f"j{i}", 1, n + 1, [[1, 100, 0]]) for i in range(n)]
+        actions = [[int(t == i) for i in range(n)] for t in range(n + 1)]
+        c = dict(
+            self.c,
+            slots=n + 1,
+            jobs=jobs,
+            reference_actions=actions,
+            baseline=[140] * n + [40],
+            requests=[pilot.event("A", 0, 1, 100)],
+        )
+        choices = reserve.moves(c, 0, reserve.initial(c), c["limit"])
+        self.assertEqual(len(choices), n + 1)
+        self.assertEqual(len(list(checker._rows([[0, 1]] * n, 1))), n + 1)
+        answer = reserve.decide(c, budget=n + 2)
+        checker.verify(c, answer, "batch", ["accepted"])
+        self.assertEqual(answer["power"], [40] + [140] * n)
+        self.assertEqual(reserve.decide(c, budget=0)["power"], c["baseline"])
+        with self.assertRaises(ValueError):
+            reserve.interpret(c, [[1] * n])
+
+    def test_worker_choices_match_cartesian_filter(self):
+        for workers in range(1, 5):
+            for lengths in itertools.product((1, 2, 3), repeat=4):
+                options = [list(range(n)) for n in lengths]
+                reference = {
+                    row
+                    for row in itertools.product(*options)
+                    if sum(x != 0 for x in row) <= workers
+                }
+                self.assertEqual(set(checker._rows(options, workers)), reference)
+                self.assertEqual(
+                    {tuple(row) for row in reserve._worker_rows(options, workers)},
+                    reference,
+                )
 
     def test_minimum_state(self):
         for maximum in ((1, 1, 1), (0, 2, 1), (2, 2, 1)):

@@ -99,6 +99,21 @@ def execute(c, es, plan):
     return history
 
 
+def _rows(options, workers):
+    """Extend legal prefixes. When all workers are busy, pad with pauses."""
+    if sum(len(opt) > 1 for opt in options) <= workers:
+        yield from itertools.product(*options)
+        return
+    stack = [((), workers)]
+    while stack:
+        row, free = stack.pop()
+        if not free or len(row) == len(options):
+            yield row + (0,) * (len(options) - len(row))
+        else:
+            for command in options[len(row)]:
+                stack.append((row + (command,), free - int(command != 0)))
+
+
 def reachable(c, es, prefix=()):
     require(len(prefix) <= c["slots"], "prefix past horizon")
     states = {((0, 0, False),) * len(c["jobs"])}
@@ -122,10 +137,8 @@ def reachable(c, es, prefix=()):
                     options.append([0, -1])
                 else:
                     options.append(range(len(j["modes"]) + 1))
-            actions = [prefix[t]] if t < len(prefix) else itertools.product(*options)
+            actions = [prefix[t]] if t < len(prefix) else _rows(options, c["workers"])
             for a in actions:
-                if sum(x != 0 for x in a) > c["workers"]:
-                    continue
                 try:
                     dest.add(step(c, t, s, a, ceiling)[0])
                 except ValueError:
@@ -136,9 +149,14 @@ def reachable(c, es, prefix=()):
     return True
 
 
+def check_evidence(cert):
+    require(cert.get("evidence") == "discrete model", "invalid certificate evidence")
+
+
 def verify_frontier(c, cert):
     """Prove completeness by checking every minimal excluded pair."""
     validate(c)
+    check_evidence(cert)
     require(cert["mode"] == "frontier", "unexpected mode")
     x, y = c["requests"]
 
@@ -165,15 +183,21 @@ def verify_offer(c, cert, expected_pair=None):
     """Independently verify the query, both exact limits and its witness or core."""
     validate(c)
     require(cert["mode"] == "offer" and len(c["requests"]) == 2, "offer scope")
+    check_evidence(cert)
     require(
-        cert["evidence"] == "discrete model"
-        and cert["scope"] == "before either window, fixed reference, discrete model",
+        cert["scope"] == "before either window, fixed reference, discrete model",
         "invalid offer scope",
     )
     pair = cert["requested_W"]
     require(isinstance(pair, list) and len(pair) == 2, "offer pair")
     if expected_pair is not None:
-        require(pair == list(expected_pair), "unexpected pair")
+        expected = list(expected_pair)
+        require(
+            len(expected) == 2
+            and all(type(w) is int for w in expected)
+            and pair == expected,
+            "unexpected pair",
+        )
     for w, e in zip(pair, c["requests"]):
         integer(w)
         require(w <= e["watts"], "offer outside box")
@@ -271,6 +295,8 @@ def check_core(c, trial, ids, prefix):
 def verify_obstruction(c, obstruction):
     """Check an interval deficit in the homogeneous unit-mode specialization."""
     validate(c)
+    check_evidence(obstruction)
+    require(obstruction["mode"] == "obstruction", "unexpected mode")
     start, end = obstruction["interval"]
     integer(start)
     integer(end)
@@ -307,6 +333,7 @@ def verify(c, cert, expected_mode=None, expected_statuses=None, expected_pair=No
             require([cert["status"]] == list(expected_statuses), "unexpected decisions")
         return
     require(expected_pair is None, "a pair requires an offer")
+    check_evidence(cert)
     validate(c)
     accepted = []
     require(cert["mode"] in ("batch", "rolling"), "mode")
