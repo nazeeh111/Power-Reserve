@@ -167,10 +167,13 @@ class Tests(unittest.TestCase):
             checker.verify_frontier(self.c, f)
 
     def test_offer(self):
-        from offer import inspect_pair
+        from offer import CheckedOffer, inspect_pair
 
         c = json.loads(Path("data/mixed.json").read_text())
-        yes = inspect_pair(c, 173, 117)
+        table = CheckedOffer(
+            c, json.loads(Path("results/mixed_frontier.json").read_text())
+        )
+        yes = table.inspect(173, 117)
         self.assertEqual(yes["max_second_at_first_W"], 122)
         self.assertEqual(yes["status"], "accepted")
         checker.execute(
@@ -178,14 +181,148 @@ class Tests(unittest.TestCase):
             [dict(e, watts=w) for e, w in zip(c["requests"], [173, 117])],
             yes["schedule"],
         )
-        no = inspect_pair(c, 174, 117)
+        no = table.inspect(174, 117)
         self.assertEqual(no["reason"], "joint conflict")
         self.assertEqual(no["max_second_at_first_W"], 80)
         self.assertEqual(no["max_first_at_second_W"], 173)
-        self.assertIsNone(inspect_pair(c, 216, 0)["max_second_at_first_W"])
+        self.assertIsNone(table.inspect(216, 0)["max_second_at_first_W"])
         self.assertEqual(inspect_pair(self.c, 0, 100)["status"], "accepted")
         with self.assertRaises(ValueError):
             inspect_pair(self.c, 101, 0)
+
+    def test_offer_round_trip(self):
+        from offer import CheckedOffer
+
+        cert = json.loads(Path("results/small_frontier.json").read_text())
+        table = CheckedOffer(self.c, cert)
+        cert["corners"].clear()
+        for pair, ids in [((0, 0), []), ((100, 0), ["A"]), ((0, 100), ["B"])]:
+            answer = table.inspect(*pair)
+            checker.verify(self.c, answer, "offer", ["accepted"], pair)
+            run = playback.playback(self.c, answer)
+            self.assertEqual(list(run["admissions"]), ids)
+            self.assertEqual(run["useful_units"], 2)
+            self.assertEqual(run["energy_Wh"], 320)
+            if not ids:
+                self.assertEqual(
+                    answer["schedule"]["actions"], self.c["reference_actions"]
+                )
+            else:
+                label = ids[0]
+                report = meter.reconcile(
+                    meter.csv_rows(f"results/meter_{label}.csv"),
+                    meter.csv_rows(f"results/work_{label}.csv"),
+                    self.c,
+                    answer,
+                    3600,
+                )
+                self.assertTrue(report["all_requests_served"])
+                self.assertEqual(report["accepted"], ids)
+            answer["schedule"]["power"][0] = 999
+            with self.assertRaises(ValueError):
+                checker.verify_offer(self.c, answer)
+            checker.verify_offer(self.c, table.inspect(*pair))
+        with self.assertRaises(ValueError):
+            CheckedOffer(self.c, cert)
+
+    def test_offer_coverage_and_core(self):
+        from offer import CheckedOffer
+
+        for event in self.c["requests"]:
+            event["watts"] = 101
+        table = CheckedOffer(self.c)
+        for x, y in itertools.product((0, 1, 99, 100, 101), repeat=2):
+            answer = table.inspect(x, y)
+            checker.verify(self.c, answer, "offer", expected_pair=(x, y))
+            self.assertEqual(
+                answer["status"] == "accepted", max(x, y) <= 100 and min(x, y) == 0
+            )
+        rejected = table.inspect(101, 1)
+        self.assertEqual(rejected["core"], ["A"])
+        with self.assertRaisesRegex(ValueError, "bad offer core"):
+            checker.verify_offer(self.c, dict(rejected, core=["B"]))
+        with self.assertRaisesRegex(ValueError, "no schedule"):
+            playback.playback(self.c, rejected)
+
+    def test_offer_tampering(self):
+        from offer import CheckedOffer
+
+        table = CheckedOffer(self.c)
+        no = table.inspect(100, 100)
+        for replacement in (
+            {"core": ["B"]},
+            {"status": "accepted"},
+            {"max_second_at_first_W": 1},
+            {"max_first_at_second_W": None},
+            {"max_first_at_second_W": True},
+            {"reason": "standalone"},
+        ):
+            with self.assertRaises(ValueError):
+                checker.verify_offer(self.c, dict(no, **replacement))
+        yes = table.inspect(100, 0)
+        with self.assertRaisesRegex(ValueError, "understated limit"):
+            checker.verify_offer(self.c, dict(yes, max_first_at_second_W=99))
+        with self.assertRaisesRegex(ValueError, "unexpected pair"):
+            checker.verify_offer(self.c, yes, (0, 100))
+
+    def test_quantum_iterators_and_deficits(self):
+        jobs = [(0, 1, 2), (1, 3, 1)]
+        self.assertEqual(
+            reserve.edf(iter(jobs), iter([1, 0, 1])),
+            {"interval": [0, 1], "need": 2, "available": 1},
+        )
+        self.assertEqual(
+            reserve.intervals(iter(jobs), 3),
+            [(0, 1, 2), (0, 2, 2), (0, 3, 3), (1, 3, 1)],
+        )
+        k = 10080
+        self.assertEqual(
+            reserve.recovery_profile(
+                ((i, i + 1, 1) for i in range(k)), itertools.repeat(1, k)
+            ),
+            tuple(range(1, k + 1)),
+        )
+        with self.assertRaises(ValueError):
+            reserve.intervals([(0, 4, 1)], 3)
+        with self.assertRaises(ValueError):
+            reserve.edf([(0, 2, 1)], [True, 1])
+
+    def test_quantum_certificate_counts(self):
+        rng = random.Random(201)
+        for _ in range(500):
+            h = rng.randrange(1, 10)
+            windows = [(i, k) for i in range(h) for k in range(i + 1, h + 1)]
+            jobs = [
+                (*rng.choice(windows), rng.randrange(5))
+                for _ in range(rng.randrange(12))
+            ]
+            capacity = [rng.randrange(5) for _ in range(h)]
+            needed = {
+                (i, k): sum(n for r, d, n in jobs if i <= r and d <= k)
+                for i, k in windows
+            }
+            self.assertEqual(
+                reserve.intervals(jobs, h),
+                [(i, k, v) for (i, k), v in needed.items() if v],
+            )
+            plan = reserve.edf(iter(jobs), iter(capacity))
+            bad = {key for key, n in needed.items() if n > sum(capacity[slice(*key)])}
+            self.assertEqual(isinstance(plan, dict), bool(bad))
+            if bad:
+                key = tuple(plan["interval"])
+                self.assertIn(key, bad)
+                self.assertEqual(
+                    (plan["need"], plan["available"]),
+                    (needed[key], sum(capacity[slice(*key)])),
+                )
+            else:
+                self.assertEqual(len(plan), h)
+                for i, (r, d, n) in enumerate(jobs):
+                    self.assertEqual(sum(row[i] for row in plan[r:d]), n)
+                    self.assertEqual(sum(row[i] for row in plan), n)
+                self.assertTrue(
+                    all(sum(row) <= cap for row, cap in zip(plan, capacity))
+                )
 
     def test_mode(self):
         with self.assertRaisesRegex(ValueError, "unexpected mode"):

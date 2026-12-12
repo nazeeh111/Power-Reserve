@@ -15,6 +15,7 @@ def integer(x, low=0):
 
 
 def validate(c):
+    require(isinstance(c["requests"], (list, tuple)), "request list required")
     for key in ("slots", "workers", "limit"):
         integer(c[key], 1)
     integer(c["idle"])
@@ -28,7 +29,7 @@ def validate(c):
         c["jobs"] and len({j["name"] for j in c["jobs"]}) == len(c["jobs"]), "job ids"
     )
     for j in c["jobs"]:
-        require(isinstance(j["name"], str) and j["name"], "job name")
+        require(isinstance(j["name"], str) and j["name"].strip(), "job name")
         for k in ("r", "d", "restart", "budget"):
             integer(j[k])
         integer(j["work"], 1)
@@ -160,6 +161,103 @@ def verify_frontier(c, cert):
         require(not reachable(c, pair(prev + 1, 0)), "missing axis")
 
 
+def verify_offer(c, cert, expected_pair=None):
+    """Independently verify the query, both exact limits and its witness or core."""
+    validate(c)
+    require(cert["mode"] == "offer" and len(c["requests"]) == 2, "offer scope")
+    require(
+        cert["evidence"] == "discrete model"
+        and cert["scope"] == "before either window, fixed reference, discrete model",
+        "invalid offer scope",
+    )
+    pair = cert["requested_W"]
+    require(isinstance(pair, list) and len(pair) == 2, "offer pair")
+    if expected_pair is not None:
+        require(pair == list(expected_pair), "unexpected pair")
+    for w, e in zip(pair, c["requests"]):
+        integer(w)
+        require(w <= e["watts"], "offer outside box")
+
+    def events(values):
+        return [dict(e, watts=w) for e, w in zip(c["requests"], values) if w]
+
+    checks = {}
+
+    def feasible(values):
+        k = tuple(values)
+        if k not in checks:
+            checks[k] = reachable(c, events(k))
+        return checks[k]
+
+    # A reported maximum requires attainability and exclusion of the next
+    # integer. Null means even zero on the variable axis cannot work.
+    limits = (cert["max_first_at_second_W"], cert["max_second_at_first_W"])
+    for i, limit in enumerate(limits):
+        trial = pair.copy()
+        if limit is None:
+            trial[i] = 0
+            require(not feasible(trial), "false standalone impossibility")
+            continue
+        integer(limit)
+        maximum = c["requests"][i]["watts"]
+        require(limit <= maximum, "limit outside box")
+        trial[i] = limit
+        require(feasible(trial), "unattainable limit")
+        if limit < maximum:
+            trial[i] += 1
+            require(not feasible(trial), "understated limit")
+
+    active = events(pair)
+    success = all(limit is not None and w <= limit for w, limit in zip(pair, limits))
+    if success:
+        require(
+            cert["status"] == "accepted"
+            and "core" not in cert
+            and "reason" not in cert,
+            "false offer refusal",
+        )
+        execute(c, active, cert["schedule"])
+        if not active:
+            require(
+                list(map(tuple, cert["schedule"]["actions"]))
+                == list(map(tuple, c["reference_actions"])),
+                "zero request must keep the reference",
+            )
+    else:
+        require(
+            cert["status"] == "proved" and "schedule" not in cert,
+            "false offer acceptance",
+        )
+        # The two sizes were queried together. Unlike a stream, the
+        # conflict may be the *first* window alone. The axis tests above
+        # already established which singleton or joint sets are impossible.
+        singles = [
+            [e["id"]]
+            for e, limit in zip(c["requests"], reversed(limits))
+            if limit is None
+        ]
+        valid = singles or [[e["id"] for e in active]]
+        require(cert["core"] in valid, "bad offer core")
+        reason = (
+            "joint conflict"
+            if len(cert["core"]) == 2
+            else "at least one window exceeds standalone capacity"
+        )
+        require(cert["reason"] == reason, "wrong offer reason")
+    return active
+
+
+def checked_run(c, cert):
+    """Resolve positive window sizes before playback or paired scoring."""
+    if cert["mode"] == "offer":
+        events = verify_offer(c, cert)
+        require(cert["status"] == "accepted", "a refused offer has no schedule")
+        decisions = [{"id": e["id"], "status": "accepted"} for e in events]
+        return dict(c, requests=events), dict(cert["schedule"], log=decisions)
+    verify(c, cert)
+    return c, cert
+
+
 def check_core(c, trial, ids, prefix):
     """Disprove all schedules, then require a witness after each deletion."""
     core = [a for a in trial if a["id"] in ids]
@@ -200,10 +298,16 @@ def verify_obstruction(c, obstruction):
     )
 
 
-def verify(c, cert, expected_mode=None, expected_statuses=None):
-    validate(c)
+def verify(c, cert, expected_mode=None, expected_statuses=None, expected_pair=None):
     if expected_mode is not None:
         require(cert["mode"] == expected_mode, "unexpected mode")
+    if cert["mode"] == "offer":
+        verify_offer(c, cert, expected_pair)
+        if expected_statuses is not None:
+            require([cert["status"]] == list(expected_statuses), "unexpected decisions")
+        return
+    require(expected_pair is None, "a pair requires an offer")
+    validate(c)
     accepted = []
     require(cert["mode"] in ("batch", "rolling"), "mode")
     current = [tuple(a) for a in c["reference_actions"]]
@@ -272,7 +376,7 @@ if __name__ == "__main__":
     parser.add_argument("certificate")
     parser.add_argument(
         "--expect",
-        choices=["rolling", "batch", "frontier", "obstruction"],
+        choices=["rolling", "batch", "frontier", "obstruction", "offer"],
         help="reject certificates with a different commitment scope",
     )
     parser.add_argument(
@@ -281,12 +385,22 @@ if __name__ == "__main__":
         choices=["accepted", "proved", "unknown"],
         help="require a particular ordered list of admission outcomes",
     )
+    parser.add_argument(
+        "--pair",
+        type=int,
+        nargs=2,
+        metavar=("A_W", "B_W"),
+        help="require these exact request sizes in an offer decision",
+    )
     args = parser.parse_args()
     try:
         with open(args.problem) as x, open(args.certificate) as y:
             c, cert = json.load(x), json.load(y)
         require(
-            not args.decisions or cert["mode"] in ("batch", "rolling"),
+            args.pair is None or cert["mode"] == "offer", "a pair requires an offer"
+        )
+        require(
+            not args.decisions or cert["mode"] in ("batch", "rolling", "offer"),
             "decision list only applies to admissions",
         )
         if cert["mode"] == "obstruction":
@@ -296,7 +410,7 @@ if __name__ == "__main__":
             require(args.expect in (None, "frontier"), "unexpected mode")
             verify_frontier(c, cert)
         else:
-            verify(c, cert, args.expect, args.decisions)
+            verify(c, cert, args.expect, args.decisions, args.pair)
     except (OSError, TypeError, IndexError, KeyError, ValueError) as exc:
         parser.error(f"invalid input or certificate ({exc})")
     print("verified", cert["mode"])

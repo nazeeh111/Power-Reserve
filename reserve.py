@@ -3,6 +3,7 @@
 import argparse
 import json
 from functools import lru_cache
+from heapq import heappop, heappush
 from itertools import product
 
 
@@ -241,56 +242,101 @@ def menu(plans):
     return list(kept.values())
 
 
+def _quantum_jobs(jobs, horizon):
+    """Freeze single-pass inputs before validation and execution."""
+    if type(horizon) is not int or horizon < 0:
+        raise ValueError("invalid horizon")
+    by_release = [[] for _ in range(horizon)]
+    for i, (r, d, n) in enumerate(jobs):
+        if (
+            any(type(x) is not int for x in (r, d, n))
+            or not 0 <= r < d <= horizon
+            or n < 0
+        ):
+            raise ValueError("invalid quantum job")
+        by_release[r].append((d, i, n))
+    return by_release
+
+
 def intervals(jobs, horizon):
-    """jobs are (release, deadline, parallelizable quanta)."""
-    return [
-        (i, k, demand)
-        for i in range(horizon)
-        for k in range(i + 1, horizon + 1)
-        if (demand := sum(n for r, d, n in jobs if i <= r and d <= k))
-    ]
+    """Nonzero interval demands in start/end order, in O(H² + J) time."""
+    releases = _quantum_jobs(jobs, horizon)
+    by_deadline = [0] * (horizon + 1)
+    groups = []
+    for start in reversed(range(horizon)):
+        for d, _, n in releases[start]:
+            by_deadline[d] += n
+        demand = 0
+        group = []
+        for end in range(start + 1, horizon + 1):
+            demand += by_deadline[end]
+            if demand:
+                group.append((start, end, demand))
+        groups.append(group)
+    return [entry for group in reversed(groups) for entry in group]
 
 
-def recovery_profile(jobs, maximum):
-    """Minimum cumulative suffix capacities, given a fixed future arrival stream.
+def _deficit(releases, capacities, end):
+    """At the first missed deadline, find the trapped work by scanning back."""
+    demand = capacity = 0
+    for start in reversed(range(end)):
+        demand += sum(n for d, _, n in releases[start] if d <= end)
+        capacity += capacities[start]
+        if demand > capacity:
+            return {"interval": [start, end], "need": demand, "available": capacity}
+    raise AssertionError("EDF missed a deadline without an interval deficit")
 
-    Time is reindexed to zero. r=0 jobs are the released residual backlog.
-    Return None for the empty feasible set.
-    """
-    if not isinstance(edf(jobs, maximum), list):
-        return None
-    horizon = len(maximum)
-    profile = [sum(n for _, d, n in jobs if d <= k) for k in range(horizon + 1)]
+
+def _allocate(jobs, capacities, *, profile):
+    capacities = tuple(capacities)
+    if any(type(x) is not int or x < 0 for x in capacities):
+        raise ValueError("invalid quantum capacity")
+    horizon = len(capacities)
+    releases = _quantum_jobs(jobs, horizon)
+    width = sum(map(len, releases))
+    due = [0] * (horizon + 1)
+    queue = []
+    rows = []
+    for t, available in enumerate(capacities):
+        for d, i, n in releases[t]:
+            if n:
+                heappush(queue, (d, i, n))
+                due[d] += n
+        if not profile:
+            row = [0] * width
+        while available and queue:
+            d, i, n = heappop(queue)
+            done = min(n, available)
+            if not profile:
+                row[i] = done
+            available -= done
+            if done < n:
+                heappush(queue, (d, i, n - done))
+        if queue and queue[0][0] <= t + 1:
+            return None if profile else _deficit(releases, capacities, t + 1)
+        if not profile:
+            rows.append(row)
+    if not profile:
+        return rows
+    for k in range(1, horizon + 1):
+        due[k] += due[k - 1]
     for k in reversed(range(horizon)):
-        profile[k] = max(profile[k], profile[k + 1] - maximum[k])
-    return tuple(profile[1:])
+        due[k] = max(due[k], due[k + 1] - capacities[k])
+    return tuple(due[1:])
 
 
 def edf(jobs, capacities):
-    if any(type(x) is not int or x < 0 for x in capacities) or any(
-        not (0 <= r < d <= len(capacities) and n >= 0)
-        or any(type(x) is not int for x in (r, d, n))
-        for r, d, n in jobs
-    ):
-        raise ValueError("invalid quantum window or capacity")
-    for i, k, demand in intervals(jobs, len(capacities)):
-        if sum(capacities[i:k]) < demand:
-            return {
-                "interval": [i, k],
-                "need": demand,
-                "available": sum(capacities[i:k]),
-            }
-    left = [n for _, _, n in jobs]
-    rows = []
-    for t, cap in enumerate(capacities):
-        row = [0] * len(jobs)
-        for j in sorted(range(len(jobs)), key=lambda j: jobs[j][1]):
-            if jobs[j][0] <= t < jobs[j][1]:
-                row[j] = min(cap, left[j])
-                left[j] -= row[j]
-                cap -= row[j]
-        rows.append(row)
-    return rows
+    """Integral parallel work per job and slot, or a certified interval deficit."""
+    return _allocate(jobs, capacities, profile=False)
+
+
+def recovery_profile(jobs, maximum):
+    """Minimum cumulative service at each boundary for fixed future arrivals.
+
+    Reindex time to zero and place released residual work at release zero.
+    Return None when even maximum service cannot finish the work.
+    """
+    return _allocate(jobs, maximum, profile=True)
 
 
 if __name__ == "__main__":

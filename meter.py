@@ -6,7 +6,7 @@ import json
 from collections import defaultdict
 from fractions import Fraction
 
-from checker import require, validate, verify
+from checker import checked_run, require, validate
 
 
 def whole(value):
@@ -131,7 +131,7 @@ def score(rows, case, accepted, seconds, *, expected_response=None):
 
 def reconcile(rows, ledger, case, certificate, seconds):
     """Bind the metering pair to verified plans and observed work increments."""
-    verify(case, certificate)
+    case, certificate = checked_run(case, certificate)
     accepted = [r["id"] for r in certificate["log"] if r["status"] == "accepted"]
     result = score(
         rows, case, accepted, seconds, expected_response=certificate["power"]

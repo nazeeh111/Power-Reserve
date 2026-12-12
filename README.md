@@ -62,11 +62,32 @@ In the [mixed workload](data/mixed.json), four [maximal feasible pairs](results/
 | 216–260 | A alone fails |
 
 ```sh
-python3 offer.py data/mixed.json 173 117
-python3 offer.py data/mixed.json 174 117
+mkdir -p work
+python3 offer.py data/mixed.json 173 117 --frontier results/mixed_frontier.json > work/yes.json
+python3 -I checker.py data/mixed.json work/yes.json --expect offer --pair 173 117 --decisions accepted
+python3 playback.py data/mixed.json work/yes.json
+
+python3 offer.py data/mixed.json 174 117 --frontier results/mixed_frontier.json > work/no.json
+python3 -I checker.py data/mixed.json work/no.json --expect offer --pair 174 117 --decisions proved
 ```
 
-The first command returns a schedule. The second proves a joint conflict. A one-watt increase in A reduces available B by 42 W. Zero removes a request. The offer assumes both windows are known in advance. Once work has started, lock the past and use rolling admission.
+The first pair returns a schedule. The second proves a joint conflict. Increasing A by one watt reduces available B by 42 W. Zero removes that window. Requesting zero on both axes preserves the reference. A null maximum means that the fixed request alone is infeasible. Each maximum is bounded by the input box.
+
+An offer treats both requests as one advance decision. A rejected pair has no schedule. For a sequence where earlier promises remain binding, use rolling admission. Pass `--pair` to the standalone checker to require the original query sizes as well as a valid result. An accepted offer works directly with playback or the [meter scorer](docs/meter.md).
+
+Omit `--frontier` to build a table from scratch. For repeated queries, verify the saved table once and reuse it in Python.
+
+```python
+import json
+from pathlib import Path
+from offer import CheckedOffer
+
+case = json.loads(Path("data/mixed.json").read_text())
+table = json.loads(Path("results/mixed_frontier.json").read_text())
+offer = CheckedOffer(case, table)
+print(offer.inspect(173, 117)["status"])  # accepted
+print(offer.inspect(174, 117)["core"])    # ['A', 'B']
+```
 
 ## Admit your own sequence
 

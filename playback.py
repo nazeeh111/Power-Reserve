@@ -3,13 +3,13 @@
 import argparse
 import json
 
-from checker import bound, execute, require, verify
+from checker import bound, checked_run, execute, require
 
 
 def playback(case, certificate, seconds=3600):
     """Assign stable worker numbers while a job stays active. Times are logical."""
     require(type(seconds) is int and seconds > 0, "invalid slot duration")
-    verify(case, certificate)
+    case, certificate = checked_run(case, certificate)
     events = [
         e
         for e, verdict in zip(case["requests"], certificate["log"], strict=True)
