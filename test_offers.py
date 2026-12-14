@@ -9,11 +9,12 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest.mock import patch
 
 import checker
 import reserve
 from frontier import frontier
-from offer import CheckedOffer
+from offer import CheckedOffer, inspect_pair
 
 
 def job_schedules(job, horizon):
@@ -196,6 +197,24 @@ class Offers(unittest.TestCase):
                 checker.verify_offer(case, dict(answer, alternatives_W=bad))
         answer["alternatives_W"][0][1] = 0
         self.assertEqual(table.inspect(0, 100, alternatives=True)["alternatives_W"], [[0, 100]])
+
+    def test_explicit_null_never_replans(self):
+        case = json.loads(Path("data/conflict.json").read_text())
+        supplied = json.loads("null")
+        with patch("offer.frontier", side_effect=AssertionError("unexpected planning")):
+            with self.assertRaisesRegex(ValueError, "frontier"):
+                CheckedOffer(case, supplied)
+            with self.assertRaisesRegex(ValueError, "frontier"):
+                inspect_pair(case, 100, 100, certificate=supplied, alternatives=True)
+        with patch("offer.frontier", wraps=frontier) as planner:
+            fresh = CheckedOffer(case).inspect(100, 100)
+            self.assertEqual(inspect_pair(case, 100, 100), fresh)
+            self.assertEqual(planner.call_count, 2)
+        result = subprocess.run(
+            [sys.executable, "offer.py", "data/conflict.json", "100", "100"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(json.loads(result.stdout), fresh)
 
     def test_explicit_frontier_and_required_alternatives(self):
         with tempfile.TemporaryDirectory() as directory:

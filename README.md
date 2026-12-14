@@ -89,9 +89,18 @@ print(offer.inspect(173, 117)["status"])  # accepted
 print(offer.inspect(174, 117)["core"])    # ['A', 'B']
 ```
 
+With no saved table, call `CheckedOffer(case)` or omit `certificate` from
+`inspect_pair` to build one. An explicit `None` (including JSON `null`) is
+an invalid table. Both entry points reject it without starting a new search.
+
 ### Find a feasible compromise
 
-If both limits are null, shrinking just one request cannot work. Ask for all feasible pairs that retain as much as possible without exceeding either original request.
+In the mixed workload, **260 W and 260 W** exceed both standalone limits.
+Both conditional maxima are null. Shrinking just one request cannot work.
+
+The example below is a **joint conflict**. Each request fits alone.
+At B = 140 W, A can reach 53 W. At A = 210 W, B can reach only zero.
+Ask for all maximal pairs inside this smaller request box.
 
 ```sh
 mkdir -p work

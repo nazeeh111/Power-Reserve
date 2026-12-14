@@ -9,6 +9,9 @@ from checker import execute, verify_frontier
 from frontier import frontier
 
 
+_BUILD = object()  # Explicit None is a supplied JSON null, not a request to plan.
+
+
 def validate_pair(requests, first, second):
     if len(requests) != 2:
         raise ValueError("exactly two windows required")
@@ -20,9 +23,12 @@ def validate_pair(requests, first, second):
 class CheckedOffer:
     """Verify the complete frontier once. Never trust caller-owned mutable rows."""
 
-    def __init__(self, case, certificate=None):
+    def __init__(self, case, certificate=_BUILD):
+        if certificate is not _BUILD and not isinstance(certificate, dict):
+            raise ValueError("expected a saved frontier object. Omit --frontier or the Python "
+                             "certificate argument to recompute.")
         self._case = deepcopy(case)
-        saved = frontier(self._case) if certificate is None else deepcopy(certificate)
+        saved = frontier(self._case) if certificate is _BUILD else deepcopy(certificate)
         verify_frontier(self._case, saved)
         self._points = saved["corners"]
 
@@ -95,7 +101,7 @@ class CheckedOffer:
         return dict(result, status="accepted", schedule=deepcopy(schedule))
 
 
-def inspect_pair(case, first, second, *, certificate=None, alternatives=False):
+def inspect_pair(case, first, second, *, certificate=_BUILD, alternatives=False):
     """Zero on either axis removes the request. Never extrapolate beyond the box."""
     validate_pair(case["requests"], first, second)
     return CheckedOffer(case, certificate).inspect(first, second, alternatives=alternatives)
@@ -113,9 +119,7 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     try:
-        saved = json.loads(args.frontier.read_text()) if args.frontier else None
-        if args.frontier and not isinstance(saved, dict):
-            parser.error("expected a saved frontier object. Omit --frontier to recompute.")
+        saved = json.loads(args.frontier.read_text()) if args.frontier else _BUILD
         result = inspect_pair(
             json.loads(args.problem.read_text()),
             args.first,
