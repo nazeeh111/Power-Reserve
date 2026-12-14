@@ -150,33 +150,51 @@ def reachable(c, es, prefix=()):
 
 
 def check_evidence(cert):
-    require(cert.get("evidence") == "discrete model", "invalid certificate evidence")
+    require(isinstance(cert, dict) and cert.get("evidence") == "discrete model",
+            "invalid certificate evidence")
+
+
+def check_staircase(bounds, pairs, feasible, replay=None):
+    """Check each claimed maximum and independently exclude every outside step."""
+    x, y = bounds
+    prev, top = -1, y + 1
+    require(isinstance(pairs, list) and pairs, "empty frontier")
+    for i, pair in enumerate(pairs):
+        require(isinstance(pair, list) and len(pair) == 2, "expected a watt pair")
+        a, b = pair
+        integer(a)
+        integer(b)
+        require(prev < a <= x and b < top, "invalid order or out of bounds")
+        if replay is None:
+            require(feasible(pair), "infeasible frontier point")
+        else:
+            replay(i, pair)
+        if b < y:
+            require(not feasible([prev + 1, b + 1]), "missing feasible point")
+        prev, top = a, b
+    if prev < x:
+        require(not feasible([prev + 1, 0]), "missing axis")
 
 
 def verify_frontier(c, cert):
     """Prove completeness by checking every minimal excluded pair."""
     validate(c)
     check_evidence(cert)
-    require(cert["mode"] == "frontier", "unexpected mode")
-    x, y = c["requests"]
+    require(cert["mode"] == "frontier" and len(c["requests"]) == 2, "unexpected mode")
 
-    def pair(a, b):
-        return [dict(e, watts=n) for e, n in zip(c["requests"], (a, b)) if n]
+    def events(pair):
+        return [dict(e, watts=n) for e, n in zip(c["requests"], pair) if n]
 
-    prev = -1
-    top = y["watts"] + 1
-    require(cert["corners"], "empty frontier")
-    for row in cert["corners"]:
-        a, b = row["maximum"]
-        integer(a)
-        integer(b)
-        require(prev < a <= x["watts"] and b < top, "invalid order")
-        execute(c, pair(a, b), row)
-        if b < y["watts"]:
-            require(not reachable(c, pair(prev + 1, b + 1)), "missing feasible point")
-        prev, top = a, b
-    if prev < x["watts"]:
-        require(not reachable(c, pair(prev + 1, 0)), "missing axis")
+    # The supplied schedules establish the positive corners. Only excluded
+    # points need independent forward search.
+    rows = cert["corners"]
+    require(isinstance(rows, list), "expected a list of corners")
+    check_staircase(
+        [e["watts"] for e in c["requests"]],
+        [row["maximum"] for row in rows],
+        lambda p: reachable(c, events(p)),
+        lambda i, p: execute(c, events(p), rows[i]),
+    )
 
 
 def verify_offer(c, cert, expected_pair=None):
@@ -230,6 +248,9 @@ def verify_offer(c, cert, expected_pair=None):
         if limit < maximum:
             trial[i] += 1
             require(not feasible(trial), "understated limit")
+
+    if "alternatives_W" in cert:
+        check_staircase(pair, cert["alternatives_W"], feasible)
 
     active = events(pair)
     success = all(limit is not None and w <= limit for w, limit in zip(pair, limits))
@@ -419,10 +440,17 @@ if __name__ == "__main__":
         metavar=("A_W", "B_W"),
         help="require these exact request sizes in an offer decision",
     )
+    parser.add_argument(
+        "--alternatives", action="store_true",
+        help="require the complete set of maximal feasible pairs in the requested box",
+    )
     args = parser.parse_args()
     try:
         with open(args.problem) as x, open(args.certificate) as y:
             c, cert = json.load(x), json.load(y)
+        if args.alternatives:
+            require(cert["mode"] == "offer" and "alternatives_W" in cert,
+                    "expected offer alternatives")
         require(
             args.pair is None or cert["mode"] == "offer", "a pair requires an offer"
         )
