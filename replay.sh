@@ -29,6 +29,11 @@ python3 ../../meter.py data/conflict.json results/meter_A.csv 3600 \
   --ledger results/work_A.csv --certificate results/offer_A.json > /dev/null
 python3 ../../offer.py data/conflict.json 100 100 --frontier results/small_frontier.json > results/offer_AB.json
 python3 -I ../../checker.py data/conflict.json results/offer_AB.json --expect offer --pair 100 100 --decisions proved
+python3 ../../offer.py data/mixed.json 210 140 --alternatives --frontier results/mixed_frontier.json > results/options.json
+python3 -I ../../checker.py data/mixed.json results/options.json --expect offer --pair 210 140 --decisions proved --alternatives
+python3 ../../offer.py data/mixed.json 173 122 --frontier results/mixed_frontier.json > results/selected.json
+python3 -I ../../checker.py data/mixed.json results/selected.json --expect offer --pair 173 122 --decisions accepted
+python3 ../../playback.py data/mixed.json results/selected.json > results/selected_playback.json
 for file in results/schedule_*.json results/single_*.json results/obstruction.json \
             results/conflict.json results/example.json results/rolling.json results/cutoff_*.json \
             results/meter_*.csv results/work_*.csv results/meter_scores.json results/*_frontier.json

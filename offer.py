@@ -9,6 +9,9 @@ from checker import execute, verify_frontier
 from frontier import frontier
 
 
+_BUILD = object()  # Explicit None is a supplied JSON null, not a request to plan.
+
+
 def validate_pair(requests, first, second):
     if len(requests) != 2:
         raise ValueError("exactly two windows required")
@@ -20,13 +23,29 @@ def validate_pair(requests, first, second):
 class CheckedOffer:
     """Verify the complete frontier once. Never trust caller-owned mutable rows."""
 
-    def __init__(self, case, certificate=None):
+    def __init__(self, case, certificate=_BUILD):
+        if certificate is not _BUILD and not isinstance(certificate, dict):
+            raise ValueError("expected a saved frontier object. Omit --frontier or the Python "
+                             "certificate argument to recompute.")
         self._case = deepcopy(case)
-        saved = frontier(self._case) if certificate is None else deepcopy(certificate)
+        saved = frontier(self._case) if certificate is _BUILD else deepcopy(certificate)
         verify_frontier(self._case, saved)
         self._points = saved["corners"]
 
-    def inspect(self, first, second):
+    def _alternatives(self, first, second):
+        """Maximal points in the requested box, in one walk over the saved corners."""
+        result = []
+        for row in self._points:
+            a, b = row["maximum"]
+            b = min(b, second)
+            if result and result[-1][1] == b:
+                result.pop()  # same plateau, further right
+            result.append([min(a, first), b])
+            if a >= first:
+                break  # all later points clip to the same A with no more B
+        return result
+
+    def inspect(self, first, second, *, alternatives=False):
         case = self._case
         requests = case["requests"]
         validate_pair(requests, first, second)
@@ -51,6 +70,8 @@ class CheckedOffer:
             "max_second_at_first_W": b_limit,
             "max_first_at_second_W": a_limit,
         }
+        if alternatives:
+            result["alternatives_W"] = self._alternatives(first, second)
         if b_limit is None or second > b_limit:
             standalone = [
                 e["id"]
@@ -80,10 +101,10 @@ class CheckedOffer:
         return dict(result, status="accepted", schedule=deepcopy(schedule))
 
 
-def inspect_pair(case, first, second, *, certificate=None):
+def inspect_pair(case, first, second, *, certificate=_BUILD, alternatives=False):
     """Zero on either axis removes the request. Never extrapolate beyond the box."""
     validate_pair(case["requests"], first, second)
-    return CheckedOffer(case, certificate).inspect(first, second)
+    return CheckedOffer(case, certificate).inspect(first, second, alternatives=alternatives)
 
 
 if __name__ == "__main__":
@@ -92,14 +113,19 @@ if __name__ == "__main__":
     parser.add_argument("first", type=int, help="first reduction in watts")
     parser.add_argument("second", type=int, help="second reduction in watts")
     parser.add_argument("--frontier", type=Path, help="verify and use a saved frontier")
+    parser.add_argument(
+        "--alternatives", action="store_true",
+        help="list every maximal feasible pair no larger than the request, in watts",
+    )
     args = parser.parse_args()
     try:
-        saved = json.loads(args.frontier.read_text()) if args.frontier else None
+        saved = json.loads(args.frontier.read_text()) if args.frontier else _BUILD
         result = inspect_pair(
             json.loads(args.problem.read_text()),
             args.first,
             args.second,
             certificate=saved,
+            alternatives=args.alternatives,
         )
         print(json.dumps(result, indent=2))
     except (OSError, KeyError, TypeError, ValueError, IndexError) as exc:

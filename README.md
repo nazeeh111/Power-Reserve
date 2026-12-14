@@ -89,6 +89,39 @@ print(offer.inspect(173, 117)["status"])  # accepted
 print(offer.inspect(174, 117)["core"])    # ['A', 'B']
 ```
 
+With no saved table, call `CheckedOffer(case)` or omit `certificate` from
+`inspect_pair` to build one. An explicit `None` (including JSON `null`) is
+an invalid table. Both entry points reject it without starting a new search.
+
+### Find a feasible compromise
+
+In the mixed workload, **260 W and 260 W** exceed both standalone limits.
+Both conditional maxima are null. Shrinking just one request cannot work.
+
+The example below is a **joint conflict**. Each request fits alone.
+At B = 140 W, A can reach 53 W. At A = 210 W, B can reach only zero.
+Ask for all maximal pairs inside this smaller request box.
+
+```sh
+mkdir -p work
+python3 offer.py data/mixed.json 210 140 --alternatives --frontier results/mixed_frontier.json > work/options.json
+python3 -I checker.py data/mixed.json work/options.json --expect offer --pair 210 140 --decisions proved --alternatives
+```
+
+![Discrete simulation. Within the requested 210 and 140 watts, all feasible integer pairs lie on or below four steps with corners at 53 and 140, 173 and 122, 195 and 80, and 210 and zero.](docs/alternatives.svg)
+
+Here `alternatives_W` is `[[53,140],[173,122],[195,80],[210,0]]`, ordered by the first window. Each choice keeps the original windows and reference. Zero removes that request. No other feasible pair in this box can improve one window without reducing the other. If the original pair works, the list contains only that pair. In Python call `offer.inspect(210, 140, alternatives=True)` on the verified table above.
+
+**The original refusal stands.** Choose a pair explicitly and verify its new schedule before playback. For example, keeping 173 W and 122 W gives both windows positive relief.
+
+```sh
+python3 offer.py data/mixed.json 173 122 --frontier results/mixed_frontier.json > work/selected.json
+python3 -I checker.py data/mixed.json work/selected.json --expect offer --pair 173 122 --decisions accepted
+python3 playback.py data/mixed.json work/selected.json
+```
+
+The checker independently verifies any supplied list. Its `--alternatives` flag also requires the list to be present. If your saved frontier fails validation, recover the matching table or omit `--frontier` to recompute. These are simultaneous advance choices. Rolling commitments keep their executed prefix and prior promises.
+
 ## Admit your own sequence
 
 Start with [the three-slot JSON input](data/conflict.json). Slots are equal-length intervals, numbered from zero, with an exclusive end. Each worker runs at most one job and each job uses at most one worker per slot. Power is the slot mean in integer watts. `idle` is charged once and `limit` covers the whole modeled pool.

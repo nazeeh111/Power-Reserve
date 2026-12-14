@@ -3,13 +3,18 @@
 import itertools
 import json
 import random
+import subprocess
+import sys
+import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest.mock import patch
 
 import checker
 import reserve
 from frontier import frontier
-from offer import CheckedOffer
+from offer import CheckedOffer, inspect_pair
 
 
 def job_schedules(job, horizon):
@@ -113,9 +118,21 @@ class Offers(unittest.TestCase):
                     for _, p in schedules
                 ]
                 table = CheckedOffer(c, frontier(c))
+                grid = {
+                    (x, y) for x, y in itertools.product(range(8), repeat=2)
+                    if any(p >= x and q >= y for p, q in envelope)
+                }
                 for x, y in itertools.product(range(8), repeat=2):
-                    decision = table.inspect(x, y)
-                    feasible = any(p >= x and q >= y for p, q in envelope)
+                    decision = table.inspect(x, y, alternatives=True)
+                    feasible = (x, y) in grid
+                    # A point is maximal iff neither one-watt increase works.
+                    options = sorted(
+                        [a, b] for a, b in grid
+                        if a <= x and b <= y
+                        and (a == x or (a+1, b) not in grid)
+                        and (b == y or (a, b+1) not in grid)
+                    )
+                    self.assertEqual(decision["alternatives_W"], options)
                     self.assertEqual(
                         decision["status"], "accepted" if feasible else "proved"
                     )
@@ -163,10 +180,71 @@ class Offers(unittest.TestCase):
                 admitted.append(event)
         self.assertEqual(tuple(map(tuple, cert["actions"])), prior)
 
+    def test_incomplete_or_false_alternatives(self):
+        case = json.loads(Path("data/conflict.json").read_text())
+        table = CheckedOffer(case)
+        answer = table.inspect(100, 100, alternatives=True)
+        self.assertNotIn("schedule", answer)
+        self.assertNotIn("alternatives_W", table.inspect(100, 100))
+        self.assertEqual(answer["alternatives_W"], [[0, 100], [100, 0]])
+        checker.verify_offer(case, answer)
+        for bad in (
+            None, [], [[0, 100]], [[100, 0]], [[100, 0], [0, 100]],
+            [[99, 99]], [[0, 100], [0, 100]], [[0, True], [100, 0]],
+            [[0, 100], [99, 0]], [[0, 100], [101, 0]],
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                checker.verify_offer(case, dict(answer, alternatives_W=bad))
+        answer["alternatives_W"][0][1] = 0
+        self.assertEqual(table.inspect(0, 100, alternatives=True)["alternatives_W"], [[0, 100]])
+
+    def test_explicit_null_never_replans(self):
+        case = json.loads(Path("data/conflict.json").read_text())
+        supplied = json.loads("null")
+        with patch("offer.frontier", side_effect=AssertionError("unexpected planning")):
+            with self.assertRaisesRegex(ValueError, "frontier"):
+                CheckedOffer(case, supplied)
+            with self.assertRaisesRegex(ValueError, "frontier"):
+                inspect_pair(case, 100, 100, certificate=supplied, alternatives=True)
+        with patch("offer.frontier", wraps=frontier) as planner:
+            fresh = CheckedOffer(case).inspect(100, 100)
+            self.assertEqual(inspect_pair(case, 100, 100), fresh)
+            self.assertEqual(planner.call_count, 2)
+        result = subprocess.run(
+            [sys.executable, "offer.py", "data/conflict.json", "100", "100"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(json.loads(result.stdout), fresh)
+
+    def test_explicit_frontier_and_required_alternatives(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "decision.json"
+            path.write_text("null")
+            problem = "data/conflict.json"
+            cmd = [sys.executable, "offer.py", problem, "100", "100", "--frontier", str(path)]
+            invalid = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(invalid.returncode, 2)
+            self.assertFalse(invalid.stdout)
+            self.assertIn("Omit --frontier", invalid.stderr)
+            case = json.loads(Path(problem).read_text())
+            path.write_text(json.dumps(CheckedOffer(case).inspect(100, 100)))
+            command = [sys.executable, "-I", "checker.py", problem, str(path), "--alternatives"]
+            missing = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(missing.returncode, 2)
+            self.assertIn("expected offer alternatives", missing.stderr)
+
     def test_published_table(self):
         case = json.loads(Path("data/mixed.json").read_text())
         saved = json.loads(Path("results/mixed_frontier.json").read_text())
         offer = CheckedOffer(case, saved)
+        example = offer.inspect(210, 140, alternatives=True)
+        checker.verify_offer(case, example, (210, 140))
+        graphic = ET.parse("docs/alternatives.svg")
+        for point, mark in zip(example["alternatives_W"], graphic.findall(".//{*}circle"), strict=True):
+            x, y = point
+            self.assertAlmostEqual(float(mark.get("cx")), 74 + 2.4*x)
+            self.assertAlmostEqual(float(mark.get("cy")), 404 - 2*y)
+            self.assertIn(f"({x}, {y})", [t.text for t in graphic.findall(".//{*}text")])
         # The operator's four plateaus, independent of the saved corner file.
         top = [145] * 54 + [122] * 120 + [80] * 22 + [0] * 20 + [None] * 45
         right = [215] + [195] * 80 + [173] * 42 + [53] * 23 + [None] * 115
@@ -175,7 +253,15 @@ class Offers(unittest.TestCase):
         )
         for x, b in enumerate(top):
             for y, a in enumerate(right):
-                answer = offer.inspect(x, y)
+                answer = offer.inspect(x, y, alternatives=True)
+                # Derive the right edge of each equal-height run on this row.
+                right_edges = {}
+                for first, cap in enumerate(top[:x+1]):
+                    if cap is not None:
+                        right_edges[min(cap, y)] = first
+                self.assertEqual(
+                    answer["alternatives_W"], [[a0, b0] for b0, a0 in right_edges.items()]
+                )
                 self.assertEqual(answer["max_second_at_first_W"], b)
                 self.assertEqual(answer["max_first_at_second_W"], a)
                 self.assertEqual(
